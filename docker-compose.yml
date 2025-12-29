@@ -1,0 +1,101 @@
+version: "3.8"
+
+# Docker Compose configuration for running local AI models on NVIDIA Jetson Orin
+# Optimized for JetPack 6.0+ with CUDA 12.6+
+
+services:
+  # =============================================================================
+  # Ollama - Local LLM Inference Server
+  # =============================================================================
+  ollama:
+    image: dustynv/ollama:r36.4.0
+    container_name: ollama
+    restart: unless-stopped
+    runtime: nvidia
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=all
+      - OLLAMA_HOST=0.0.0.0
+      - OLLAMA_ORIGINS=*
+      - OLLAMA_MODELS=/models
+      # Optimize for Jetson memory
+      - OLLAMA_NUM_PARALLEL=1
+      - OLLAMA_MAX_LOADED_MODELS=1
+    volumes:
+      - ${OLLAMA_MODELS_PATH:-./data/ollama/models}:/models
+      - ollama_data:/root/.ollama
+    ports:
+      - "${OLLAMA_PORT:-11434}:11434"
+    networks:
+      - ai-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:11434/api/tags"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+  # =============================================================================
+  # Open WebUI - Chat Interface for Ollama
+  # =============================================================================
+  open-webui:
+    image: ghcr.io/open-webui/open-webui:main
+    container_name: open-webui
+    restart: unless-stopped
+    environment:
+      - OLLAMA_BASE_URL=http://ollama:11434
+      - WEBUI_AUTH=false
+      - WEBUI_NAME=Jetson AI Hub
+      - DEFAULT_MODELS=llama3.2:3b
+      - ENABLE_RAG_WEB_SEARCH=false
+      - ENABLE_IMAGE_GENERATION=false
+    volumes:
+      - open_webui_data:/app/backend/data
+    ports:
+      - "${WEBUI_PORT:-3000}:8080"
+    networks:
+      - ai-network
+    depends_on:
+      ollama:
+        condition: service_healthy
+
+  # =============================================================================
+  # llama.cpp Server (Alternative lightweight option)
+  # =============================================================================
+  # Uncomment to use llama.cpp instead of/alongside Ollama
+  # llama-cpp:
+  #   image: dustynv/llama_cpp:r36.4.0
+  #   container_name: llama-cpp
+  #   restart: unless-stopped
+  #   runtime: nvidia
+  #   environment:
+  #     - NVIDIA_VISIBLE_DEVICES=all
+  #   volumes:
+  #     - ${MODELS_PATH:-./data/models}:/models
+  #   ports:
+  #     - "8080:8080"
+  #   networks:
+  #     - ai-network
+  #   command: >
+  #     --model /models/your-model.gguf
+  #     --host 0.0.0.0
+  #     --port 8080
+  #     --n-gpu-layers 999
+  #     --ctx-size 4096
+
+networks:
+  ai-network:
+    driver: bridge
+    name: jetson-ai-network
+
+volumes:
+  ollama_data:
+    name: ollama_data
+  open_webui_data:
+    name: open_webui_data

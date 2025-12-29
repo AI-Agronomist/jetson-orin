@@ -1,0 +1,36 @@
+# Git ignore for Jetson Orin AI Docker System
+
+# Environment files with secrets
+.env
+.env.local
+.env.*.local
+
+# Data directories (models are large)
+data/
+models/
+*.gguf
+*.bin
+*.safetensors
+
+# Docker volumes (managed by Docker)
+volumes/
+
+# Logs
+logs/
+*.log
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE files
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Temporary files
+tmp/
+temp/
+*.tmp
